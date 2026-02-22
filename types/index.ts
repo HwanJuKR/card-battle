@@ -11,6 +11,7 @@ export type Job =
   | 'CLERIC';
 
 export type Side = 'player' | 'enemy';
+export type BattleSpeed = 1 | 2;
 export type Category = 'TANK' | 'DPS' | 'SUPPORT' | 'HEALER';
 export type Rarity = 1 | 2 | 3 | 4 | 5;
 export type Target = 'FRONT' | 'REAR' | 'ALL' | 'WEAKEST';
@@ -52,8 +53,8 @@ export interface BattleCard extends Card {
   currentHp: number;
   attackCooldown: number;
   isDead: boolean;
-  baseStats: Stats;
-  statusEffects: Skill[];
+  baseStat: Stats;
+  statusEffectList: Skill[];
 }
 
 export interface Arrow {
@@ -63,12 +64,4 @@ export interface Arrow {
   toX: number;
   toY: number;
   isAOE: boolean;
-}
-
-export interface BattleState {
-  playerCards: BattleCard[];
-  enemyCards: BattleCard[];
-  isRunning: boolean;
-  winner: 'player' | 'enemy' | 'draw' | null;
-  battleSpeed: number;
 }

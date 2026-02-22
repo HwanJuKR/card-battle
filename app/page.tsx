@@ -7,21 +7,27 @@ import { BattleCard } from '@/types';
 
 export default function Home() {
   const [start, setStart] = useState(false);
-  const [playerDeck, setPlayerDeck] = useState<BattleCard[]>([]);
-  const [enemyDeck, setEnemyDeck] = useState<BattleCard[]>([]);
+  const [gameKey, setGameKey] = useState(0);
+  const [playerCardList, setPlayerCardList] = useState<BattleCard[]>([]);
+  const [enemyCardList, setEnemyCardList] = useState<BattleCard[]>([]);
 
   const initBattle = () => {
-    setPlayerDeck(initDeck('player'));
-    setEnemyDeck(initDeck('enemy'));
+    setGameKey((key) => key + 1);
+    setPlayerCardList(initDeck('player'));
+    setEnemyCardList(initDeck('enemy'));
     setStart(true);
+  };
+
+  const handleRestart = () => {
+    setStart(false);
   };
 
   if (!start) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-linear-to-br from-purple-900 via-blue-900 to-indigo-900">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-(--background)">
         <button
           onClick={initBattle}
-          className="bg-linear-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white text-2xl font-bold px-12 py-6 rounded-lg shadow-2xl transform hover:scale-105 transition-all"
+          className="bg-(--primary) hover:bg-(--primary-hover) text-white text-lg font-semibold px-10 py-3.5 rounded-xl shadow-sm transition-colors"
         >
           전투 시작
         </button>
@@ -29,5 +35,13 @@ export default function Home() {
     );
   }
 
-  return <BattleField playerDeck={playerDeck} enemyDeck={enemyDeck} />;
+  return (
+    <BattleField
+      key={gameKey}
+      gameKey={gameKey}
+      playerCardList={playerCardList}
+      enemyCardList={enemyCardList}
+      onRestart={handleRestart}
+    />
+  );
 }

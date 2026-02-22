@@ -1,6 +1,7 @@
 import { CardList } from "@/constants/card";
 import { BattleCard, Side, Skill, Target } from "@/types";
 
+// temp
 export function initDeck(side: Side, count: number = 4): BattleCard[] {
   return [...CardList]
     .sort(() => Math.random() - 0.5)
@@ -12,45 +13,42 @@ export function initDeck(side: Side, count: number = 4): BattleCard[] {
       currentHp: card.stats.hp,
       attackCooldown: 0,
       isDead: false,
-      baseStats: { ...card.stats },
-      statusEffects: [],
+      baseStat: { ...card.stats },
+      statusEffectList: [],
     }));
 }
 
-export function calculateStats(
-  card: BattleCard,
-  effects: Skill[]
-): BattleCard {
+export function calculateStats(card: BattleCard, effectList: Skill[]): BattleCard {
   let modifier = 0;
 
-  effects.forEach((skill) => {
-    if (skill.effect === 'BUFF') {
+  effectList.forEach((skill) => {
+    if (skill.effect === "BUFF") {
       modifier += skill.value / 100;
-    } else if (skill.effect === 'DEBUFF') {
+    } else if (skill.effect === "DEBUFF") {
       modifier -= skill.value / 100;
     }
   });
 
-  const finalStats = {
-    hp: card.baseStats.hp,
-    atk: Math.max(Math.floor(card.baseStats.atk * (1 + modifier)), 0),
-    def: Math.max(Math.floor(card.baseStats.def * (1 + modifier)), 0),
-    spd: Math.max(card.baseStats.spd * (1 - modifier), 0.1),
-    crt: Math.max(Math.min(card.baseStats.crt * (1 + modifier), 100), 0),
-    hit: Math.max(Math.min(card.baseStats.hit * (1 + modifier), 100), 0),
+  const finalStat = {
+    hp: card.baseStat.hp,
+    atk: Math.max(Math.floor(card.baseStat.atk * (1 + modifier)), 0),
+    def: Math.max(Math.floor(card.baseStat.def * (1 + modifier)), 0),
+    spd: Math.max(card.baseStat.spd * (1 - modifier), 0.1),
+    crt: Math.max(Math.min(card.baseStat.crt * (1 + modifier), 100), 0),
+    hit: Math.max(Math.min(card.baseStat.hit * (1 + modifier), 100), 0),
   };
 
   return {
     ...card,
-    statusEffects: effects,
-    stats: finalStats
+    statusEffectList: effectList,
+    stats: finalStat,
   };
 }
 
 export function calculateDamage(
   attacker: BattleCard,
   defender: BattleCard,
-  atkValue: number
+  atkValue: number,
 ): number {
   const defense = defender.stats.def;
   const isCrit = Math.random() * 100 < attacker.stats.crt;
@@ -70,87 +68,144 @@ export function calculateDamage(
 }
 
 export function findTarget(
-  cards: BattleCard[],
-  target: Target
+  cardList: BattleCard[],
+  target: Target,
 ): BattleCard | null {
-  const aliveCards = cards.filter((card) => !card.isDead);
+  const aliveCardList = cardList.filter((card) => !card.isDead);
 
-  if (aliveCards.length === 0) {
+  if (aliveCardList.length === 0) {
     return null;
   }
 
   if (target === "REAR") {
-    return aliveCards[aliveCards.length - 1];
+    return aliveCardList[aliveCardList.length - 1];
   }
 
   if (target === "WEAKEST") {
-    return aliveCards.reduce((weakest, current) =>
-      (current.currentHp / current.stats.hp) < (weakest.currentHp / weakest.stats.hp) ? current : weakest
-    );
+    return aliveCardList.reduce((weakest, current) => {
+      const currentRatio =
+        current.stats.hp > 0 ? current.currentHp / current.stats.hp : 0;
+      const weakestRatio =
+        weakest.stats.hp > 0 ? weakest.currentHp / weakest.stats.hp : 0;
+      return currentRatio < weakestRatio ? current : weakest;
+    });
   }
 
-  return aliveCards[0];
+  return aliveCardList[0];
 }
 
 export function applySkill(
   attacker: BattleCard,
-  player: BattleCard[],
-  enemy: BattleCard[]
+  playerCardList: BattleCard[],
+  enemyCardList: BattleCard[],
 ): {
-  player: BattleCard[];
-  enemy: BattleCard[];
+  playerCardList: BattleCard[];
+  enemyCardList: BattleCard[];
   target?: BattleCard;
 } {
   const skill = attacker.skill;
-  const isAllyEffect = skill.effect === 'BUFF' || skill.effect === 'HEAL';
-  const targets = isAllyEffect ? player : enemy;
+  const isAllyEffect = skill.effect === "BUFF" || skill.effect === "HEAL";
+  const targetSide = isAllyEffect ? playerCardList : enemyCardList;
+  const isAOE = skill.target === "ALL";
 
-  if (skill.effect === 'HEAL') {
-    const isAOE = skill.target === 'ALL';
-    const target = isAOE ? null : findTarget(targets, skill.target);
+  switch (skill.effect) {
+    case "HEAL": {
+      const target = isAOE ? null : findTarget(targetSide, skill.target);
 
-    if (!isAOE && !target) {
-      return { player: player, enemy: enemy };
+      if (!isAOE && !target) {
+        return { playerCardList, enemyCardList };
+      }
+
+      const heal = playerCardList.map((ally) =>
+        ally.isDead ||
+          (target !== null && ally.position !== target.position)
+          ? ally
+          : {
+            ...ally,
+            currentHp: Math.min(ally.currentHp + skill.value, ally.stats.hp),
+          }
+      );
+
+      return { playerCardList: heal, enemyCardList, target: target ?? undefined };
     }
+    case "BUFF":
+    case "DEBUFF": {
+      const target = findTarget(targetSide, skill.target);
 
-    const heal = player.map((ally) =>
-      ally.isDead || (!isAOE && ally.position !== target!.position)
-        ? ally
-        : {
-          ...ally,
-          currentHp: Math.min(ally.currentHp + skill.value, ally.stats.hp),
+      if (!target) {
+        return { playerCardList, enemyCardList };
+      }
+
+      const updateStats = calculateStats(target, [...target.statusEffectList, skill]);
+      const updateCard = (isAllyEffect ? playerCardList : enemyCardList).map((card) =>
+        card.position === target.position ? updateStats : card,
+      );
+
+      return {
+        playerCardList: isAllyEffect ? updateCard : playerCardList,
+        enemyCardList: isAllyEffect ? enemyCardList : updateCard,
+        target,
+      };
+    }
+    case "DAMAGE": {
+      const target = findTarget(enemyCardList, skill.target);
+
+      if (!target) {
+        return { playerCardList, enemyCardList };
+      }
+
+      const damage = enemyCardList.map((defender) => {
+        if (
+          defender.isDead ||
+          (!isAOE && defender.position !== target.position)
+        ) {
+          return defender;
         }
-    );
 
-    return { player: heal, enemy, target: target ?? undefined };
+        const damageValue = calculateDamage(attacker, defender, skill.value);
+        const updateHp = Math.max(defender.currentHp - damageValue, 0);
+
+        return { ...defender, currentHp: updateHp, isDead: updateHp <= 0 };
+      });
+
+      return { playerCardList, enemyCardList: damage, target };
+    }
+    default: {
+      const _exhaustive: never = skill.effect;
+      void _exhaustive;
+
+      return { playerCardList, enemyCardList };
+    }
   }
+}
 
-  const target = findTarget(targets, skill.target);
+export function applyAttack(
+  attacker: BattleCard,
+  enemyCardList: BattleCard[],
+): BattleCard[] {
+  const target = findTarget(enemyCardList, "FRONT");
 
   if (!target) {
-    return { player: player, enemy: enemy };
+    return enemyCardList;
   }
 
-  const update = calculateStats(target, [...target.statusEffects, skill]);
+  const damage = calculateDamage(attacker, target, attacker.stats.atk);
+  const updateHp = Math.max(target.currentHp - damage, 0);
 
-  const updatedCard = isAllyEffect
-    ? player.map((card) => card.position === target.position ? update : card)
-    : enemy.map((card) => card.position === target.position ? update : card);
-
-  return {
-    player: isAllyEffect ? updatedCard : player,
-    enemy: isAllyEffect ? enemy : updatedCard,
-    target
-  };
+  return enemyCardList.map((defender) =>
+    defender.position === target.position
+      ? { ...defender, currentHp: updateHp, isDead: updateHp <= 0 }
+      : defender,
+  );
 }
 
 export function checkBattleEnd(
-  player: BattleCard[],
-  enemy: BattleCard[],
-  isTimeUp: boolean = false
+  playerCardList: BattleCard[],
+  enemyCardList: BattleCard[],
+  isTimeUp: boolean = false,
 ): "player" | "enemy" | "draw" {
-  const alivePlayer = player.some((card) => !card.isDead);
-  const aliveEnemy = enemy.some((card) => !card.isDead);
+  const alivePlayer = playerCardList.some((card) => !card.isDead);
+  const aliveEnemy = enemyCardList.some((card) => !card.isDead);
 
   if (!alivePlayer && !aliveEnemy) {
     return "draw";
@@ -168,8 +223,8 @@ export function checkBattleEnd(
     return "draw";
   }
 
-  const playerTotalHp = player.reduce((sum, card) => sum + card.currentHp, 0);
-  const enemyTotalHp = enemy.reduce((sum, card) => sum + card.currentHp, 0);
+  const playerTotalHp = playerCardList.reduce((sum, card) => sum + card.currentHp, 0);
+  const enemyTotalHp = enemyCardList.reduce((sum, card) => sum + card.currentHp, 0);
 
   if (playerTotalHp === enemyTotalHp) {
     return "draw";
